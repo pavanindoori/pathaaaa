@@ -1,0 +1,98 @@
+#include <stdio.h>
+#include <string.h>
+#include <ctype.h>
+
+#define MAX_LEN 1024  // Max length for input and working buffers
+
+// Validate that the string contains only '0' and '1'
+int is_binary_string(const char *s) {
+    for (int i = 0; s[i]; i++) {
+        if (s[i] != '0' && s[i] != '1') return 0;
+    }
+    return 1;
+}
+
+// Perform modulo-2 division (polynomial long division) in-place on work[]
+// work[] initially contains: data followed by (gen_len - 1) zeros
+// After division, the remainder is in work[data_len .. data_len + gen_len - 2]
+void mod2_division(char *work, int data_len, const char *generator, int gen_len) {
+    for (int i = 0; i < data_len; i++) {
+        if (work[i] == '1') {
+            // XOR the generator with the segment starting at i
+            for (int j = 0; j < gen_len; j++) {
+                work[i + j] = (work[i + j] == generator[j]) ? '0' : '1';
+            }
+        }
+        // If work[i] == '0', do nothing (equivalent to XOR with zeros)
+    }
+}
+
+// Compute and print CRC remainder and codeword for a given generator
+void computeCRC(const char *data, const char *generator, const char *name) {
+    int data_len = (int)strlen(data);
+    int gen_len  = (int)strlen(generator);
+
+    if (gen_len < 2) {
+        printf("[%s] Invalid generator length.\n", name);
+        return;
+    }
+
+    // Build working buffer: data + (gen_len-1) zeros
+    char work[MAX_LEN];
+    if (data_len + gen_len >= MAX_LEN) {
+        printf("[%s] Input too long for internal buffer.\n", name);
+        return;
+    }
+
+    // Copy data
+    strcpy(work, data);
+    // Append gen_len - 1 zeros
+    for (int i = 0; i < gen_len - 1; i++) work[data_len + i] = '0';
+    work[data_len + gen_len - 1] = '\0';
+
+    // Do the division in-place
+    mod2_division(work, data_len, generator, gen_len);
+
+    // Remainder is the last (gen_len - 1) bits of work
+    char remainder[MAX_LEN];
+    for (int i = 0; i < gen_len - 1; i++) {
+        remainder[i] = work[data_len + i];
+    }
+    remainder[gen_len - 1] = '\0';
+
+    // Codeword = original data + remainder
+    char codeword[MAX_LEN];
+    strcpy(codeword, data);
+    strcat(codeword, remainder);
+
+    printf("\n=== %s ===\n", name);
+    printf("Generator: %s\n", generator);
+    printf("Remainder: %s\n", remainder);
+    printf("Codeword : %s\n", codeword);
+}
+
+int main(void) {
+    char data[MAX_LEN];
+
+    // CRC Generator Polynomials (MSB first, include all terms from x^n down to x^0)
+    const char *CRC12     = "1100000001111";      // x^12 + x^11 + x^3 + x^2 + x + 1  (len 13)
+    const char *CRC16     = "11000000000000101";  // x^16 + x^15 + x^2 + 1            (len 17)
+    const char *CRC_CCITT = "10001000000100001";  // x^16 + x^12 + x^5 + 1            (len 17)
+
+    printf("Enter binary data (no spaces): ");
+    if (scanf("%1023s", data) != 1) {
+        printf("Failed to read input.\n");
+        return 1;
+    }
+
+    if (!is_binary_string(data)) {
+        printf("Error: input must be a binary string (only '0' and '1').\n");
+        return 1;
+    }
+
+    computeCRC(data, CRC12, "CRC-12");
+    computeCRC(data, CRC16, "CRC-16");
+    computeCRC(data, CRC_CCITT, "CRC-CCITT");
+
+    return 0;
+}
